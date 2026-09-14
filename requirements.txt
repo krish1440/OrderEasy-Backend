@@ -12,4 +12,5 @@ python-multipart
 itsdangerous
 google-genai
 reportlab
-resend
+resend
+httpx

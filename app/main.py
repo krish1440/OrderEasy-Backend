@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from starlette.middleware.sessions import SessionMiddleware
@@ -6,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import SECRET_KEY
 from app.core.logger import get_logger
 from app.core.docs_ui import get_api_portal_html
+from app.core.scheduler import self_ping_task
 
 # Routers
 from app.auth.routes import router as auth_router
@@ -19,6 +22,21 @@ from app.analytics.rfm import router as rfm_router
 from app.analytics.advanced_routes import router as advanced_analytics_router
 from app.upload.routes import router as upload_router
 
+logger = get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: spawn background task for 14-minute self-ping loop
+    task = asyncio.create_task(self_ping_task())
+    yield
+    # Shutdown: cancel task cleanly
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
 
 # -------------------------------------------------
 # App Initialization
@@ -27,10 +45,9 @@ app = FastAPI(
     title="OrderEasy Analytics",
     description="Enterprise Order & Business Intelligence Platform",
     version="2.4.1",
-    redoc_url=None
+    redoc_url=None,
+    lifespan=lifespan
 )
-
-logger = get_logger(__name__)
 
 # -------------------------------------------------
 # CORS Middleware (Frontend Access)
@@ -114,6 +131,14 @@ def root(request: Request, format: str = None):
 def health_check():
     return {
         "status": "ok",
+        "service": "OrderEasy Analytics Backend"
+    }
+
+@app.get("/ping")
+def ping_check():
+    return {
+        "status": "alive",
+        "message": "Keep-alive ping received",
         "service": "OrderEasy Analytics Backend"
     }
 
